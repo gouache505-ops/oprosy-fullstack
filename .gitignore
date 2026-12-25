@@ -1,0 +1,27 @@
+# Зависимости
+node_modules/
+
+# База данных (локальная)
+*.db
+*.sqlite
+
+# Переменные окружения
+.env
+.env.local
+.env.*.local
+
+# Сборка
+client/build/
+dist/
+
+# Логи
+*.log
+npm-debug.log*
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
