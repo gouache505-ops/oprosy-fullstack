@@ -53,7 +53,7 @@ export default function App() {
   }, [sl]);
 
   const T = (msg: string) => { setTt(msg); setTimeout(() => setTt(null), 3000); };
-  const SL = (id: number) => { setSl(id); setRd(p => new Set([...p, id])); };
+  const SL = (id: number) => { setSl(id); setRd(p => { const n = new Set(p); n.add(id); return n; }); };
 
   const DS = async (id: number) => {
     await fetch(`${API}/api/surveys/${id}`, {
@@ -154,7 +154,12 @@ export default function App() {
 
   const OT = (s: any) => T("Опрос «" + s.t + "» открыт в новой вкладке");
   const FG = () => { if (!fe) { T("Введите email"); return; } T("Письмо отправлено на " + fe); setM("login"); };
-  const TF = (k: string, v: string) => setF(p => ({ ...p, [k]: p[k as keyof typeof p].includes(v) ? p[k as keyof typeof p].filter((x: string) => x !== v) : [...p[k as keyof typeof p], v] }));
+  const TF = (k: string, v: string) => setF(p => {
+    const cur = p[k as keyof typeof p];
+    if (k === 'b') return { ...p, b: !p.b };
+    const arr = cur as string[];
+    return { ...p, [k]: arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v] };
+  });
   const RST = () => { setF({ f: [], g: [], c: [], b: false }); T("Фильтры сброшены"); };
   const hasFilters = f.f.length > 0 || f.g.length > 0 || f.c.length > 0 || f.b;
   const BC = (f: string) => f === "online" ? "bo" : f === "offline" ? "bf" : f === "survey" ? "bs" : "bh";
