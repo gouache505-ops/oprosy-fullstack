@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList } from "lucide-react";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = "";
 
 const FL: any = { online: "Онлайн", offline: "Офлайн", halltest: "Холл-тест", survey: "Опрос-анкета" };
 const CL: any = { moscow: "Москва", spb: "Питер", other: "Другие города" };
