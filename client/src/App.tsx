@@ -312,6 +312,9 @@ export default function App() {
               <span className="hero-feat"><CheckCircle size={14} /> Гарантированные выплаты</span>
             </div>
           </div>
+          <div className="hero-image">
+            <img src="/hero-illustration.svg" alt="Опросы для всей семьи" />
+          </div>
         </div>
       </section>
 
@@ -547,6 +550,17 @@ export default function App() {
         <button className="btn bp bl" onClick={submitReport}><AlertTriangle size={15} /> Отправить жалобу</button>
       </div></div>}
       
+      {m === "contact" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
+        <div className="mh"><div className="mt">Написать нам</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
+        <div className="fg2"><label className="fl">Тема *</label><input className="fi" value={reportForm.subject} onChange={e => setReportForm(p => ({ ...p, subject: e.target.value }))} placeholder="Например: Вопрос или предложение" /></div>
+        <div className="fg2"><label className="fl">Сообщение *</label><textarea className="ft" value={reportForm.message} onChange={e => setReportForm(p => ({ ...p, message: e.target.value }))} placeholder="Напишите ваше сообщение..." /></div>
+        <div className="fg2">
+          <label className="fl">Прикрепить изображение</label>
+          <input type="file" accept="image/*" onChange={e => setReportForm(p => ({ ...p, image: e.target.files?.[0] || null }))} style={{ fontSize: 12 }} />
+        </div>
+        <button className="btn bp bl" onClick={submitReport}><Send size={15} /> Отправить</button>
+      </div></div>}
+      
       {m === "admin" && isAdmin && <div className="mo" onClick={() => setM(null)}><div className="md" style={{ maxWidth: 800 }} onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Админ панель</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         
@@ -584,6 +598,9 @@ export default function App() {
             <div className="ft-copy">2026 «Опросы для всей семьи» · oprosv7.vercel.app</div>
             <div className="ft-warn">Участвуйте осознанно. Не отправляйте организаторам деньги и коды из СМС.</div>
             <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="ft-link" onClick={e => e.stopPropagation()}>Политика обработки персональных данных</a>
+          </div>
+          <div className="ft-right">
+            <button className="btn bs bsm" onClick={() => setM("contact")}><Mail size={14} /> Написать нам</button>
           </div>
         </div>
       </footer>
