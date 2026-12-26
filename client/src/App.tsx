@@ -279,7 +279,7 @@ export default function App() {
         <div className="fg2"><label className="fl">Пароль *</label><input className="fi" type="password" value={rf.pw} onChange={e => setRf(p => ({ ...p, pw: e.target.value }))} /></div>
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 11, color: "var(--mu)", marginBottom: 14, cursor: "pointer", lineHeight: 1.4 }}>
           <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} style={{ marginTop: 2, flexShrink: 0 }} />
-          <span>Я даю согласие на обработку моих персональных данных в соответствии с <span className="lnk">Политикой обработки персональных данных</span>.</span>
+          <span>Я даю согласие на обработку моих персональных данных в соответствии с <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="lnk" style={{ textDecoration: "underline" }} onClick={e => e.stopPropagation()}>Политикой обработки персональных данных</a>.</span>
         </label>
         <button className="btn bp bl" onClick={agree ? RG : () => T("Необходимо согласие на обработку данных")} disabled={!agree} style={!agree ? { opacity: 0.5, cursor: "not-allowed" } : {}}>Зарегистрироваться</button>
         <div className="af">Есть аккаунт?<span className="lnk" onClick={() => setM("login")}>Войти</span></div>
