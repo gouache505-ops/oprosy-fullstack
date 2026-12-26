@@ -1,7 +1,7 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList } from "lucide-react";
 
-const API = "";
+const API = process.env.REACT_APP_API_URL || "https://server-mu-beige-28.vercel.app";
 
 const FL: any = { online: "Онлайн", offline: "Офлайн", halltest: "Холл-тест", survey: "Опрос-анкета" };
 const CL: any = { moscow: "Москва", spb: "Питер", other: "Другие города" };
@@ -22,6 +22,7 @@ export default function App() {
   const [tt, setTt] = useState<string | null>(null);
   const [ct, setCt] = useState("");
   const [rf, setRf] = useState({ fn: "", ln: "", em: "", pw: "", ro: "respondent" });
+  const [agree, setAgree] = useState(false);
   const [lf, setLf] = useState({ em: "", pw: "" });
   const [cf, setCf] = useState({ t: "", f: "online", g: "all", c: "other", b: false, r: "", d: "", a: "", age: "", ds: "" });
   const [fe, setFe] = useState("");
@@ -276,7 +277,11 @@ export default function App() {
         <div className="fr"><div className="fg2"><label className="fl">Имя *</label><input className="fi" value={rf.fn} onChange={e => setRf(p => ({ ...p, fn: e.target.value }))} /></div><div className="fg2"><label className="fl">Фамилия *</label><input className="fi" value={rf.ln} onChange={e => setRf(p => ({ ...p, ln: e.target.value }))} /></div></div>
         <div className="fg2"><label className="fl">Почта *</label><input className="fi" type="email" value={rf.em} onChange={e => setRf(p => ({ ...p, em: e.target.value }))} /></div>
         <div className="fg2"><label className="fl">Пароль *</label><input className="fi" type="password" value={rf.pw} onChange={e => setRf(p => ({ ...p, pw: e.target.value }))} /></div>
-        <button className="btn bp bl" onClick={RG}>Зарегистрироваться</button>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 11, color: "var(--mu)", marginBottom: 14, cursor: "pointer", lineHeight: 1.4 }}>
+          <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} style={{ marginTop: 2, flexShrink: 0 }} />
+          <span>Я даю согласие на обработку моих персональных данных в соответствии с <span className="lnk">Политикой обработки персональных данных</span>.</span>
+        </label>
+        <button className="btn bp bl" onClick={agree ? RG : () => T("Необходимо согласие на обработку данных")} disabled={!agree} style={!agree ? { opacity: 0.5, cursor: "not-allowed" } : {}}>Зарегистрироваться</button>
         <div className="af">Есть аккаунт?<span className="lnk" onClick={() => setM("login")}>Войти</span></div>
       </div></div>}
       {m === "login" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
