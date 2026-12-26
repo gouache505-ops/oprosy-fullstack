@@ -16,8 +16,13 @@ async function initDB() {
       email TEXT UNIQUE NOT NULL,
       password TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'respondent',
+      reset_token TEXT,
+      reset_expires TIMESTAMP,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
+    // Add reset columns if table already exists
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token TEXT`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP`);
 
     // Surveys table
     await client.query(`CREATE TABLE IF NOT EXISTS surveys (
@@ -42,6 +47,19 @@ async function initDB() {
       survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id),
       text TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    // Reports table
+    await client.query(`CREATE TABLE IF NOT EXISTS reports (
+      id SERIAL PRIMARY KEY,
+      reporter_id INTEGER NOT NULL REFERENCES users(id),
+      target_type TEXT NOT NULL,
+      target_id INTEGER NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      image_url TEXT,
+      status TEXT DEFAULT 'pending',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
 

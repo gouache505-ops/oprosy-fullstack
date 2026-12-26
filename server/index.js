@@ -4,7 +4,10 @@ const cors = require('cors');
 const bodyParser = require('body-parser');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { Resend } = require('resend');
 const { pool, initDB } = require('./db');
+
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -65,10 +68,58 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// Forgot password (demo)
-app.post('/api/auth/forgot', (req, res) => {
-  const { email } = req.body;
-  res.json({ message: 'Письмо отправлено на ' + email });
+// Forgot password
+const crypto = require('crypto');
+app.post('/api/auth/forgot', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ error: 'Укажите email' });
+    const user = await pool.query('SELECT id, first_name FROM users WHERE email = $1', [email]);
+    if (user.rows.length === 0) return res.json({ message: 'Если такой email зарегистрирован, письмо отправлено' });
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const expires = new Date(Date.now() + 3600000);
+    await pool.query('UPDATE users SET reset_token = $1, reset_expires = $2 WHERE id = $3', [resetToken, expires, user.rows[0].id]);
+    const resetUrl = `${process.env.FRONTEND_URL || 'https://oprosv7.vercel.app'}/reset-password?token=${resetToken}`;
+    
+    // Send email via Resend
+    await resend.emails.send({
+      from: 'Опросы для всей семьи <onboarding@resend.dev>',
+      to: email,
+      subject: 'Восстановление пароля — Опросы для всей семьи',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #2E7D4F;">Восстановление пароля</h2>
+          <p>Здравствуйте, ${user.rows[0].first_name}!</p>
+          <p>Вы запросили восстановление пароля для аккаунта на сайте «Опросы для всей семьи».</p>
+          <p><a href="${resetUrl}" style="display: inline-block; padding: 12px 24px; background: #2E7D4F; color: white; text-decoration: none; border-radius: 8px; margin: 16px 0;">Сбросить пароль</a></p>
+          <p style="color: #666; font-size: 14px;">Или скопируйте эту ссылку в браузер:<br>${resetUrl}</p>
+          <p style="color: #999; font-size: 12px; margin-top: 24px;">Ссылка действительна 1 час. Если вы не запрашивали сброс пароля, проигнорируйте это письмо.</p>
+        </div>
+      `
+    });
+    
+    console.log(`Password reset email sent to ${email}`);
+    res.json({ message: 'Письмо отправлено на ' + email });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Reset password
+app.post('/api/auth/reset', async (req, res) => {
+  try {
+    const { token, password } = req.body;
+    if (!token || !password) return res.status(400).json({ error: 'Неверные данные' });
+    const user = await pool.query('SELECT id FROM users WHERE reset_token = $1 AND reset_expires > NOW()', [token]);
+    if (user.rows.length === 0) return res.status(400).json({ error: 'Ссылка недействительна или истекла' });
+    const hash = await bcrypt.hash(password, 10);
+    await pool.query('UPDATE users SET password = $1, reset_token = NULL, reset_expires = NULL WHERE id = $2', [hash, user.rows[0].id]);
+    res.json({ message: 'Пароль успешно изменён' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
 });
 
 // ========== SURVEYS ==========
@@ -236,6 +287,198 @@ app.get('/api/profile/stats', auth, async (req, res) => {
       surveys: parseInt(surveysResult.rows[0].count),
       comments: parseInt(commentsResult.rows[0].count)
     });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== PROFILE ==========
+
+// Update profile
+app.put('/api/profile', auth, async (req, res) => {
+  try {
+    const { firstName, lastName } = req.body;
+    if (!firstName || !lastName) return res.status(400).json({ error: 'Заполните имя и фамилию' });
+    
+    await pool.query(
+      'UPDATE users SET first_name = $1, last_name = $2 WHERE id = $3',
+      [firstName, lastName, req.user.id]
+    );
+    
+    res.json({ message: 'Профиль обновлён', user: { firstName, lastName } });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Get user comments
+app.get('/api/profile/comments', auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.*, s.title as survey_title 
+       FROM comments c 
+       JOIN surveys s ON c.survey_id = s.id 
+       WHERE c.user_id = $1 
+       ORDER BY c.created_at DESC`,
+      [req.user.id]
+    );
+    
+    res.json(result.rows.map(r => ({
+      id: r.id,
+      surveyId: r.survey_id,
+      surveyTitle: r.survey_title,
+      text: r.text,
+      date: r.created_at.toISOString().split('T')[0]
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== COMMENTS MANAGEMENT ==========
+
+// Update comment
+app.put('/api/comments/:id', auth, async (req, res) => {
+  try {
+    const { text } = req.body;
+    if (!text || !text.trim()) return res.status(400).json({ error: 'Введите текст' });
+    
+    const checkResult = await pool.query('SELECT user_id FROM comments WHERE id = $1', [req.params.id]);
+    if (checkResult.rows.length === 0) return res.status(404).json({ error: 'Комментарий не найден' });
+    if (checkResult.rows[0].user_id !== req.user.id) return res.status(403).json({ error: 'Можно редактировать только свои комментарии' });
+    
+    await pool.query('UPDATE comments SET text = $1 WHERE id = $2', [text.trim(), req.params.id]);
+    res.json({ message: 'Комментарий обновлён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Delete comment
+app.delete('/api/comments/:id', auth, async (req, res) => {
+  try {
+    const checkResult = await pool.query('SELECT user_id FROM comments WHERE id = $1', [req.params.id]);
+    if (checkResult.rows.length === 0) return res.status(404).json({ error: 'Комментарий не найден' });
+    if (checkResult.rows[0].user_id !== req.user.id) return res.status(403).json({ error: 'Можно удалять только свои комментарии' });
+    
+    await pool.query('DELETE FROM comments WHERE id = $1', [req.params.id]);
+    res.json({ message: 'Комментарий удалён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== REPORTS ==========
+
+// Create report
+app.post('/api/reports', auth, async (req, res) => {
+  try {
+    const { targetType, targetId, subject, message, imageUrl } = req.body;
+    if (!targetType || !targetId || !subject || !message) {
+      return res.status(400).json({ error: 'Заполните все обязательные поля' });
+    }
+    
+    await pool.query(
+      `INSERT INTO reports (reporter_id, target_type, target_id, subject, message, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [req.user.id, targetType, targetId, subject, message, imageUrl || null]
+    );
+    
+    // Send email notification
+    await resend.emails.send({
+      from: 'Опросы для всей семьи <onboarding@resend.dev>',
+      to: 'Partofyou12@yandex.ru',
+      subject: `Жалоба: ${subject}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #2E7D4F;">Новая жалоба</h2>
+          <p><strong>Тип:</strong> ${targetType === 'survey' ? 'Опрос' : 'Комментарий'}</p>
+          <p><strong>ID:</strong> ${targetId}</p>
+          <p><strong>Тема:</strong> ${subject}</p>
+          <p><strong>Сообщение:</strong></p>
+          <p>${message}</p>
+          ${imageUrl ? `<p><strong>Изображение:</strong> <a href="${imageUrl}">${imageUrl}</a></p>` : ''}
+        </div>
+      `
+    });
+    
+    res.json({ message: 'Жалоба отправлена' });
+  } catch (err) {
+    console.error('Report error:', err);
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== ADMIN ==========
+
+const adminAuth = (req, res, next) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) return res.status(401).json({ error: 'Нет токена' });
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    if (req.user.email !== 'Partofyou12@yandex.ru') {
+      return res.status(403).json({ error: 'Доступ только для админа' });
+    }
+    next();
+  } catch {
+    res.status(401).json({ error: 'Недействительный токен' });
+  }
+};
+
+// Get all reports
+app.get('/api/admin/reports', adminAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT r.*, u.first_name, u.last_name, u.email as reporter_email
+       FROM reports r 
+       JOIN users u ON r.reporter_id = u.id 
+       ORDER BY r.created_at DESC`
+    );
+    
+    res.json(result.rows.map(r => ({
+      id: r.id,
+      reporterName: r.first_name + ' ' + r.last_name,
+      reporterEmail: r.reporter_email,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      subject: r.subject,
+      message: r.message,
+      imageUrl: r.image_url,
+      status: r.status,
+      date: r.created_at.toISOString().split('T')[0]
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Update report status
+app.put('/api/admin/reports/:id', adminAuth, async (req, res) => {
+  try {
+    const { status } = req.body;
+    await pool.query('UPDATE reports SET status = $1 WHERE id = $2', [status, req.params.id]);
+    res.json({ message: 'Статус обновлён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Delete survey (admin)
+app.delete('/api/admin/surveys/:id', adminAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM comments WHERE survey_id = $1', [req.params.id]);
+    await pool.query('DELETE FROM surveys WHERE id = $1', [req.params.id]);
+    res.json({ message: 'Опрос удалён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Delete comment (admin)
+app.delete('/api/admin/comments/:id', adminAuth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM comments WHERE id = $1', [req.params.id]);
+    res.json({ message: 'Комментарий удалён' });
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
   }

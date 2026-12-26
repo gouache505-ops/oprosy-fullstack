@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList } from "lucide-react";
+import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield } from "lucide-react";
 
 const API = process.env.REACT_APP_API_URL || "https://server-mu-beige-28.vercel.app";
 
@@ -26,9 +26,21 @@ export default function App() {
   const [lf, setLf] = useState({ em: "", pw: "" });
   const [cf, setCf] = useState({ t: "", f: "online", g: "all", c: "other", b: false, r: "", d: "", a: "", age: "", ds: "" });
   const [fe, setFe] = useState("");
+  
+  // New states
+  const [visibleCount, setVisibleCount] = useState(10);
+  const [profileData, setProfileData] = useState<any>(null);
+  const [userComments, setUserComments] = useState<any[]>([]);
+  const [editProfile, setEditProfile] = useState(false);
+  const [pf, setPf] = useState({ fn: "", ln: "" });
+  const [editingComment, setEditingComment] = useState<any>(null);
+  const [reportForm, setReportForm] = useState({ targetType: "", targetId: 0, subject: "", message: "", image: null as File | null });
+  const [adminData, setAdminData] = useState<any>(null);
+  const [adminTab, setAdminTab] = useState("reports");
 
   const S = sv.find(s => s.id === sl);
   const IR = cu?.ro === "recruiter";
+  const isAdmin = cu?.em === "Partofyou12@yandex.ru";
   const CE = (s: any) => IR && s.ai === cu?.id;
 
   // Fetch surveys
@@ -84,7 +96,6 @@ export default function App() {
     if (res.ok) {
       T(ed ? "Опрос обновлён" : "Опрос создан!");
       setM(null); setEd(null);
-      // Refresh
       const data = await fetch(`${API}/api/surveys`).then(r => r.json());
       setSv(data);
     }
@@ -147,7 +158,6 @@ export default function App() {
     if (res.ok) {
       setCt("");
       T("Комментарий добавлен");
-      // Refresh survey
       const data = await fetch(`${API}/api/surveys/${sl}`).then(r => r.json());
       setSv(prev => prev.map(s => s.id === sl ? data : s));
     }
@@ -166,14 +176,120 @@ export default function App() {
   const BC = (f: string) => f === "online" ? "bo" : f === "offline" ? "bf" : f === "survey" ? "bs" : "bh";
   const BI = (f: string) => f === "online" ? <Globe size={11} /> : f === "offline" ? <MapPin size={11} /> : f === "survey" ? <ClipboardList size={11} /> : <Users size={11} />;
 
+  // Profile functions
+  const loadProfile = async () => {
+    if (!token) return;
+    const [statsRes, commentsRes] = await Promise.all([
+      fetch(`${API}/api/profile/stats`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
+      fetch(`${API}/api/profile/comments`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json())
+    ]);
+    setProfileData(statsRes);
+    setUserComments(commentsRes);
+    setPf({ fn: cu.fn, ln: cu.ln });
+  };
+
+  const updateProfile = async () => {
+    if (!pf.fn || !pf.ln) { T("Заполните имя и фамилию"); return; }
+    const res = await fetch(`${API}/api/profile`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ firstName: pf.fn, lastName: pf.ln })
+    });
+    if (res.ok) {
+      const updated = { ...cu, fn: pf.fn, ln: pf.ln };
+      setC(updated);
+      localStorage.setItem("user", JSON.stringify(updated));
+      setEditProfile(false);
+      T("Профиль обновлён");
+    }
+  };
+
+  const deleteComment = async (id: number) => {
+    await fetch(`${API}/api/comments/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    setUserComments(p => p.filter(c => c.id !== id));
+    T("Комментарий удалён");
+  };
+
+  const updateComment = async () => {
+    if (!editingComment || !editingComment.text.trim()) return;
+    await fetch(`${API}/api/comments/${editingComment.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text: editingComment.text })
+    });
+    setEditingComment(null);
+    loadProfile();
+    T("Комментарий обновлён");
+  };
+
+  // Report functions
+  const openReport = (type: string, id: number) => {
+    setReportForm({ targetType: type, targetId: id, subject: "", message: "", image: null });
+    setM("report");
+  };
+
+  const submitReport = async () => {
+    if (!reportForm.subject || !reportForm.message) { T("Заполните все поля"); return; }
+    
+    let imageUrl = null;
+    if (reportForm.image) {
+      const formData = new FormData();
+      formData.append('image', reportForm.image);
+      // TODO: Upload image to service
+    }
+    
+    const res = await fetch(`${API}/api/reports`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        targetType: reportForm.targetType,
+        targetId: reportForm.targetId,
+        subject: reportForm.subject,
+        message: reportForm.message,
+        imageUrl
+      })
+    });
+    if (res.ok) {
+      T("Жалоба отправлена");
+      setM(null);
+    }
+  };
+
+  // Admin functions
+  const loadAdmin = async () => {
+    if (!isAdmin || !token) return;
+    const reports = await fetch(`${API}/api/admin/reports`, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).then(r => r.json());
+    setAdminData(reports);
+  };
+
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
   return (
     <div className="app">
       <header className="hd">
-        <div className="hl"><CheckCircle size={22} /><span>Опросы для всей семьи</span></div>
+        <div className="hl">
+          <svg width="28" height="28" viewBox="0 0 512 512" style={{ borderRadius: 6 }}>
+            <rect width="512" height="512" rx="110" fill="#2E7D4F"/>
+            <g transform="translate(256,240)">
+              <path d="M-120,-60 C-120,-110 -70,-140 0,-140 C70,-140 120,-110 120,-60 C120,-10 70,20 30,30 L0,70 L-15,25 C-70,15 -120,-10 -120,-60 Z" fill="none" stroke="#fff" strokeWidth="28" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M0,-75 C-25,-95 -55,-80 -55,-50 C-55,-25 -25,0 0,20 C25,0 55,-25 55,-50 C55,-80 25,-95 0,-75 Z" fill="none" stroke="#fff" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round"/>
+            </g>
+            <circle cx="390" cy="390" r="38" fill="#F5C842"/>
+          </svg>
+          <span>Опросы для всей семьи</span>
+        </div>
         <div className="ha">
           {cu ? (
-            <div className="ub" onClick={() => setM("profile")}>
-              <User size={15} /><span className="ubn">{cu.fn}</span>
+            <div className="ub" onClick={() => { setM("profile"); loadProfile(); }}>
+              <User size={15} /><span className="ubn">{cu.fn} {cu.ln}</span>
               <span className={`ubr ${cu.ro === "recruiter" ? "" : "resp"}`}>{cu.ro === "recruiter" ? "Рекр." : "Респ."}</span>
             </div>
           ) : (<><button className="btn bg2 bsm" onClick={() => setM("login")}>Войти</button><button className="btn bp bsm" onClick={() => setM("register")}>Регистрация</button></>)}
@@ -183,7 +299,7 @@ export default function App() {
       <section className="hero" id="hero">
         <div className="hero-in">
           <div className="hero-text">
-            <h1 className="hero-title">Сообщество<br/>платных исследований</h1>
+            <h1 className="hero-title">Участвуйте в опросах<br/>за вознаграждение</h1>
             <p className="hero-sub">Ваше мнение важно и ценно</p>
             <p className="hero-desc">Находите интересные опросы, делитесь опытом и получайте честное вознаграждение за своё время.</p>
             <div className="hero-btns">
@@ -191,9 +307,9 @@ export default function App() {
               <button className="btn bs" onClick={() => setM("register")}>Присоединиться</button>
             </div>
             <div className="hero-feats">
-              <span className="hero-feat"><CheckCircle size={14} /> Без оплаты</span>
+              <span className="hero-feat"><CheckCircle size={14} /> Участие бесплатно</span>
               <span className="hero-feat"><CheckCircle size={14} /> Любой опыт</span>
-              <span className="hero-feat"><CheckCircle size={14} /> Мгновенные выплаты</span>
+              <span className="hero-feat"><CheckCircle size={14} /> Гарантированные выплаты</span>
             </div>
           </div>
         </div>
@@ -222,11 +338,12 @@ export default function App() {
       <div className="cb"><button className="cbtn" onClick={() => { if (!cu) { T("Войдите"); setM("login"); return; } if (!IR) { T("Только рекрутеры"); return; } setEd(null); setCf({ t: "", f: "online", g: "all", c: "other", b: false, r: "", d: "", a: "", age: "", ds: "" }); setM("create"); }}><Plus size={15} /> Создать опрос</button></div>
       <div className="ml">
         <div className="sl">
-          {sv.length === 0 ? <div className="es"><Search size={40} /><p>Загрузка...</p></div> : sv.map(s => (
+          {sv.length === 0 ? <div className="es"><Search size={40} /><p>Загрузка...</p></div> : sv.slice(0, visibleCount).map(s => (
             <div key={s.id} className={`sc ${rd.has(s.id) ? "rd" : ""} ${sl === s.id ? "sel" : ""}`} onClick={() => SL(s.id)}>
               <div className="sch"><div className="st">{s.t}</div><div className="sca">
                 <button className="ib" onClick={e => { e.stopPropagation(); OT(s); }}><ExternalLink size={13} /></button>
                 <button className="ib" onClick={e => { e.stopPropagation(); setSl(s.id); setM("share"); }}><Share2 size={13} /></button>
+                <button className="ib" onClick={e => { e.stopPropagation(); openReport('survey', s.id); }}><AlertTriangle size={13} /></button>
                 {CE(s) && <><button className="ib" onClick={e => { e.stopPropagation(); ES(s); }}><Edit3 size={13} /></button><button className="ib dg" onClick={e => { e.stopPropagation(); DS(s.id); }}><Trash2 size={13} /></button></>}
               </div></div>
               <div className="sm">
@@ -238,6 +355,11 @@ export default function App() {
               <div className="scf"><div className="sau"><User size={11} /> {s.an}{s.ar === "recruiter" && <span className="ubr" style={{ fontSize: 8, padding: "1px 5px" }}>Р</span>}</div><div style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 11, color: "var(--mu)" }}><MessageCircle size={11} /> {s.cm}</div></div>
             </div>
           ))}
+          {sv.length > visibleCount && (
+            <button className="btn bs" style={{ width: "100%", marginTop: 12 }} onClick={() => setVisibleCount(p => p + 10)}>
+              Загрузить ещё ({sv.length - visibleCount} опросов)
+            </button>
+          )}
         </div>
         <div className="sd">
           {S ? (<>
@@ -255,11 +377,19 @@ export default function App() {
             <div className="da">
               <button className="btn bs" onClick={() => OT(S)}><ExternalLink size={15} /> Открыть в новой вкладке</button>
               <button className="btn bs" onClick={() => setM("share")}><Share2 size={15} /> Поделиться</button>
+              <button className="btn bs" onClick={() => openReport('survey', S.id)}><AlertTriangle size={15} /> Пожаловаться</button>
               {CE(S) && <><button className="btn bs" onClick={() => ES(S)}><Edit3 size={15} /> Изменить</button><button className="btn bd2" onClick={() => DS(S.id)}><Trash2 size={15} /> Удалить</button></>}
             </div>
             <div className="cs"><div className="ct"><MessageCircle size={16} /> Комментарии ({Array.isArray(S.cm) ? S.cm.length : S.cm})</div>
               {(!Array.isArray(S.cm) || S.cm.length === 0) ? <p style={{ color: "var(--mu)", fontSize: 13, marginBottom: 12 }}>Пока нет комментариев.</p> : S.cm.map((c: any) => (
-                <div key={c.id} className="cm"><div className="cmh"><span className="cma">{c.au}</span><span className="cmd">{c.dt}</span></div><div className="cmt">{c.tx}</div></div>
+                <div key={c.id} className="cm">
+                  <div className="cmh">
+                    <span className="cma">{c.au}</span>
+                    <span className="cmd">{c.dt}</span>
+                    <button className="ib" onClick={() => openReport('comment', c.id)}><AlertTriangle size={12} /></button>
+                  </div>
+                  <div className="cmt">{c.tx}</div>
+                </div>
               ))}
               <div className="ci"><textarea placeholder="Написать..." value={ct} onChange={e => setCt(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); AC(); } }} /><button className="btn bp" onClick={AC}><Send size={15} /></button></div>
             </div>
@@ -268,6 +398,30 @@ export default function App() {
       </div>
       </div>
 
+      {/* How it works section */}
+      <section className="how-it-works">
+        <div className="hiw-in">
+          <h2 className="hiw-title">Как всё работает</h2>
+          <div className="hiw-steps">
+            <div className="hiw-step">
+              <div className="hiw-num">1</div>
+              <div className="hiw-text">Выберите исследование</div>
+            </div>
+            <div className="hiw-arrow">→</div>
+            <div className="hiw-step">
+              <div className="hiw-num">2</div>
+              <div className="hiw-text">Пройдите опрос</div>
+            </div>
+            <div className="hiw-arrow">→</div>
+            <div className="hiw-step">
+              <div className="hiw-num">3</div>
+              <div className="hiw-text">Получите вознаграждение</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* All modals */}
       {m === "register" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Регистрация</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <div className="fg2"><label className="fl">Кто вы?</label><div className="rs">
@@ -284,6 +438,7 @@ export default function App() {
         <button className="btn bp bl" onClick={agree ? RG : () => T("Необходимо согласие на обработку данных")} disabled={!agree} style={!agree ? { opacity: 0.5, cursor: "not-allowed" } : {}}>Зарегистрироваться</button>
         <div className="af">Есть аккаунт?<span className="lnk" onClick={() => setM("login")}>Войти</span></div>
       </div></div>}
+      
       {m === "login" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Вход</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <div className="fg2"><label className="fl">Почта</label><input className="fi" type="email" value={lf.em} onChange={e => setLf(p => ({ ...p, em: e.target.value }))} /></div>
@@ -292,6 +447,7 @@ export default function App() {
         <div className="af"><span className="lnk" onClick={() => setM("forgot")}>Забыли пароль?</span></div>
         <div className="af">Нет аккаунта?<span className="lnk" onClick={() => setM("register")}>Регистрация</span></div>
       </div></div>}
+      
       {m === "forgot" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Восстановление</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <p style={{ fontSize: 13, color: "var(--mu)", marginBottom: 14 }}>Укажите email для восстановления пароля.</p>
@@ -299,6 +455,7 @@ export default function App() {
         <button className="btn bp bl" onClick={FG}><Mail size={15} /> Отправить</button>
         <div className="af"><span className="lnk" onClick={() => setM("login")}>Войти</span></div>
       </div></div>}
+      
       {m === "create" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">{ed ? "Редактировать" : "Создать опрос"}</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <div className="fg2"><label className="fl">Название *</label><input className="fi" value={cf.t} onChange={e => setCf(p => ({ ...p, t: e.target.value }))} /></div>
@@ -311,6 +468,7 @@ export default function App() {
         <p style={{ fontSize: 11, color: "var(--mu)", marginBottom: 10 }}>* — обязательные поля</p>
         <div style={{ display: "flex", gap: 8 }}><button className="btn bp bl" onClick={SV}>{ed ? "Сохранить" : "Создать"}</button><button className="btn bg2" onClick={() => setM(null)}>Отмена</button></div>
       </div></div>}
+      
       {m === "share" && S && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Поделиться</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <div className="so">
@@ -321,12 +479,115 @@ export default function App() {
         </div>
         <div className="slk"><input readOnly value={window.location.origin + "/survey/" + S.id} /><button className="btn bs bsm" onClick={() => { navigator.clipboard?.writeText(window.location.origin + "/survey/" + S.id); T("Скопировано!"); }}><Copy size={13} /></button></div>
       </div></div>}
+      
       {m === "profile" && cu && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Профиль</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
-        <div className="pi"><div className="pa"><User size={28} /></div><div className="pn">{cu.fn} {cu.ln}</div><div className="pe">{cu.em}</div><span className={`prb ${cu.ro === "recruiter" ? "rec" : "rr"}`}>{cu.ro === "recruiter" ? "Рекрутер" : "Респондент"}</span></div>
-        <div className="ps"><div className="pst"><div className="psv">{sv.filter(s => s.ai === cu.id).length}</div><div className="psl">Опросов</div></div><div className="pst"><div className="psv">{sv.reduce((a, s) => a + (Array.isArray(s.cm) ? s.cm.length : 0), 0)}</div><div className="psl">Коммент.</div></div></div>
-        <button className="btn bd2 bl" onClick={LO}><LogOut size={15} /> Выйти</button>
+        
+        {!editProfile ? (
+          <>
+            <div className="pi">
+              <div className="pa"><User size={28} /></div>
+              <div className="pn">{cu.fn} {cu.ln}</div>
+              <div className="pe">{cu.em}</div>
+              <span className={`prb ${cu.ro === "recruiter" ? "rec" : "rr"}`}>{cu.ro === "recruiter" ? "Рекрутер" : "Респондент"}</span>
+              <button className="btn bs bsm" style={{ marginTop: 12 }} onClick={() => setEditProfile(true)}><Edit3 size={13} /> Редактировать</button>
+            </div>
+            
+            {profileData && (
+              <div className="ps">
+                <div className="pst"><div className="psv">{profileData.surveys}</div><div className="psl">Опросов</div></div>
+                <div className="pst"><div className="psv">{profileData.comments}</div><div className="psl">Комментариев</div></div>
+              </div>
+            )}
+            
+            {userComments.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои комментарии</h3>
+                {userComments.slice(0, 6).map(c => (
+                  <div key={c.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 4 }}>{c.surveyTitle} · {c.date}</div>
+                    <div style={{ fontSize: 13, marginBottom: 8 }}>{c.text}</div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button className="btn bs bsm" onClick={() => setEditingComment(c)}><Edit3 size={12} /> Изменить</button>
+                      <button className="btn bd2 bsm" onClick={() => deleteComment(c.id)}><Trash2 size={12} /> Удалить</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {isAdmin && (
+              <button className="btn bs bl" style={{ marginTop: 16 }} onClick={() => { setM("admin"); loadAdmin(); }}>
+                <Shield size={15} /> Админ панель
+              </button>
+            )}
+            
+            <button className="btn bd2 bl" style={{ marginTop: 12 }} onClick={LO}><LogOut size={15} /> Выйти</button>
+          </>
+        ) : (
+          <>
+            <div className="fg2"><label className="fl">Имя</label><input className="fi" value={pf.fn} onChange={e => setPf(p => ({ ...p, fn: e.target.value }))} /></div>
+            <div className="fg2"><label className="fl">Фамилия</label><input className="fi" value={pf.ln} onChange={e => setPf(p => ({ ...p, ln: e.target.value }))} /></div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn bp" onClick={updateProfile}>Сохранить</button>
+              <button className="btn bg2" onClick={() => setEditProfile(false)}>Отмена</button>
+            </div>
+          </>
+        )}
       </div></div>}
+      
+      {m === "report" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
+        <div className="mh"><div className="mt">Пожаловаться</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
+        <div className="fg2"><label className="fl">Тема *</label><input className="fi" value={reportForm.subject} onChange={e => setReportForm(p => ({ ...p, subject: e.target.value }))} placeholder="Напр. Спам или мошенничество" /></div>
+        <div className="fg2"><label className="fl">Сообщение *</label><textarea className="ft" value={reportForm.message} onChange={e => setReportForm(p => ({ ...p, message: e.target.value }))} placeholder="Опишите проблему..." /></div>
+        <div className="fg2">
+          <label className="fl">Прикрепить изображение</label>
+          <input type="file" accept="image/*" onChange={e => setReportForm(p => ({ ...p, image: e.target.files?.[0] || null }))} style={{ fontSize: 12 }} />
+        </div>
+        <button className="btn bp bl" onClick={submitReport}><AlertTriangle size={15} /> Отправить жалобу</button>
+      </div></div>}
+      
+      {m === "admin" && isAdmin && <div className="mo" onClick={() => setM(null)}><div className="md" style={{ maxWidth: 800 }} onClick={e => e.stopPropagation()}>
+        <div className="mh"><div className="mt">Админ панель</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
+        
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <button className={`btn ${adminTab === "reports" ? "bp" : "bg2"}`} onClick={() => setAdminTab("reports")}>Жалобы</button>
+          <button className={`btn ${adminTab === "surveys" ? "bp" : "bg2"}`} onClick={() => setAdminTab("surveys")}>Опросы</button>
+        </div>
+        
+        {adminTab === "reports" && adminData && (
+          <div>
+            {adminData.length === 0 ? <p style={{ color: "var(--mu)" }}>Нет жалоб</p> : adminData.map((r: any) => (
+              <div key={r.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 4 }}>{r.reporterName} · {r.date} · {r.targetType === "survey" ? "Опрос" : "Комментарий"} #{r.targetId}</div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{r.subject}</div>
+                <div style={{ fontSize: 13, marginBottom: 8 }}>{r.message}</div>
+                <span className={`prb ${r.status === "pending" ? "rr" : "rec"}`}>{r.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div></div>}
+      
+      {editingComment && <div className="mo" onClick={() => setEditingComment(null)}><div className="md" onClick={e => e.stopPropagation()}>
+        <div className="mh"><div className="mt">Редактировать комментарий</div><button className="mc" onClick={() => setEditingComment(null)}><X size={18} /></button></div>
+        <div className="fg2"><textarea className="ft" value={editingComment.text} onChange={e => setEditingComment(p => ({ ...p, text: e.target.value }))} /></div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn bp" onClick={updateComment}>Сохранить</button>
+          <button className="btn bg2" onClick={() => setEditingComment(null)}>Отмена</button>
+        </div>
+      </div></div>}
+
+      <footer className="ft">
+        <div className="ft-in">
+          <div className="ft-left">
+            <div className="ft-copy">2026 «Опросы для всей семьи» · oprosv7.vercel.app</div>
+            <div className="ft-warn">Участвуйте осознанно. Не отправляйте организаторам деньги и коды из СМС.</div>
+            <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="ft-link" onClick={e => e.stopPropagation()}>Политика обработки персональных данных</a>
+          </div>
+        </div>
+      </footer>
+      
       {tt && <div className="ts"><CheckCircle size={15} /> {tt}</div>}
     </div>
   );
