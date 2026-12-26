@@ -31,6 +31,7 @@ export default function App() {
   const [visibleCount, setVisibleCount] = useState(10);
   const [profileData, setProfileData] = useState<any>(null);
   const [userComments, setUserComments] = useState<any[]>([]);
+  const [userSurveys, setUserSurveys] = useState<any[]>([]);
   const [editProfile, setEditProfile] = useState(false);
   const [pf, setPf] = useState({ fn: "", ln: "" });
   const [editingComment, setEditingComment] = useState<any>(null);
@@ -179,12 +180,14 @@ export default function App() {
   // Profile functions
   const loadProfile = async () => {
     if (!token) return;
-    const [statsRes, commentsRes] = await Promise.all([
+    const [statsRes, commentsRes, surveysRes] = await Promise.all([
       fetch(`${API}/api/profile/stats`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
-      fetch(`${API}/api/profile/comments`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json())
+      fetch(`${API}/api/profile/comments`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
+      fetch(`${API}/api/profile/surveys`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json())
     ]);
     setProfileData(statsRes);
     setUserComments(commentsRes);
+    setUserSurveys(surveysRes);
     setPf({ fn: cu.fn, ln: cu.ln });
   };
 
@@ -355,7 +358,13 @@ export default function App() {
                 <span className="sb brw"><Coins size={10} /> {s.r}</span><span className="sb bt"><Clock size={9} /> {s.d}</span>
               </div>
               {s.a && <div className="sa"><MapPin size={11} /> {s.a}</div>}
-              <div className="scf"><div className="sau"><User size={11} /> {s.an}{s.ar === "recruiter" && <span className="ubr" style={{ fontSize: 8, padding: "1px 5px" }}>Р</span>}</div><div style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 11, color: "var(--mu)" }}><MessageCircle size={11} /> {s.cm}</div></div>
+              <div className="scf">
+                <div className="sau"><User size={11} /> {s.an}{s.ar === "recruiter" && <span className="ubr" style={{ fontSize: 8, padding: "1px 5px" }}>Р</span>}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--mu)" }}>
+                  {s.dt && <span style={{ display: "flex", alignItems: "center", gap: 3 }}><Calendar size={11} /> {formatDate(s.dt)}</span>}
+                  <span style={{ display: "flex", alignItems: "center", gap: 3 }}><MessageCircle size={11} /> {s.cm}</span>
+                </div>
+              </div>
             </div>
           ))}
           {sv.length > visibleCount && (
@@ -374,6 +383,7 @@ export default function App() {
             <div className="dig">
               <div className="dii"><Clock size={18} /><div><div className="dil">Длительность</div><div className="div">{S.d}</div></div></div>
               <div className="dii"><Calendar size={18} /><div><div className="dil">Возраст</div><div className="div">{S.age}</div></div></div>
+              {S.dt && <div className="dii"><Calendar size={18} /><div><div className="dil">Опубликован</div><div className="div">{formatDate(S.dt)}</div></div></div>}
               {S.a && <div className="dii"><MapPin size={18} /><div><div className="dil">Адрес / Метро</div><div className="div">{S.a}</div></div></div>}
             </div>
             <div className="dau"><div className="pa" style={{ width: 36, height: 36, margin: 0 }}><User size={18} /></div><div className="dai"><div className="dan">{S.an}</div><div className="dar">{S.ar === "recruiter" ? "Рекрутер" : "Респондент"}</div></div></div>
@@ -383,17 +393,22 @@ export default function App() {
               <button className="btn bs" onClick={() => openReport('survey', S.id)}><AlertTriangle size={15} /> Пожаловаться</button>
               {CE(S) && <><button className="btn bs" onClick={() => ES(S)}><Edit3 size={15} /> Изменить</button><button className="btn bd2" onClick={() => DS(S.id)}><Trash2 size={15} /> Удалить</button></>}
             </div>
-            <div className="cs"><div className="ct"><MessageCircle size={16} /> Комментарии ({Array.isArray(S.cm) ? S.cm.length : S.cm})</div>
-              {(!Array.isArray(S.cm) || S.cm.length === 0) ? <p style={{ color: "var(--mu)", fontSize: 13, marginBottom: 12 }}>Пока нет комментариев.</p> : S.cm.map((c: any) => (
-                <div key={c.id} className="cm">
-                  <div className="cmh">
-                    <span className="cma">{c.au}</span>
-                    <span className="cmd">{c.dt}</span>
-                    <button className="ib" onClick={() => openReport('comment', c.id)}><AlertTriangle size={12} /></button>
+            <div className="cs">
+              <div className="ct"><MessageCircle size={16} /> Комментарии ({Array.isArray(S.cm) ? S.cm.length : (typeof S.cm === 'number' ? S.cm : 0)})</div>
+              {(!Array.isArray(S.cm) || S.cm.length === 0) ? (
+                <p style={{ color: "var(--mu)", fontSize: 13, marginBottom: 12 }}>Пока нет комментариев.</p>
+              ) : (
+                S.cm.map((c: any) => (
+                  <div key={c.id} className="cm">
+                    <div className="cmh">
+                      <span className="cma">{c.au}</span>
+                      <span className="cmd">{c.dt}</span>
+                      <button className="ib" onClick={() => openReport('comment', c.id)}><AlertTriangle size={12} /></button>
+                    </div>
+                    <div className="cmt">{c.tx}</div>
                   </div>
-                  <div className="cmt">{c.tx}</div>
-                </div>
-              ))}
+                ))
+              )}
               <div className="ci"><textarea placeholder="Написать..." value={ct} onChange={e => setCt(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); AC(); } }} /><button className="btn bp" onClick={AC}><Send size={15} /></button></div>
             </div>
           </>) : <div className="sde"><MessageCircle size={40} /><p>Выберите опрос слева</p></div>}
@@ -500,6 +515,18 @@ export default function App() {
               <div className="ps">
                 <div className="pst"><div className="psv">{profileData.surveys}</div><div className="psl">Опросов</div></div>
                 <div className="pst"><div className="psv">{profileData.comments}</div><div className="psl">Комментариев</div></div>
+              </div>
+            )}
+            
+            {userSurveys.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои опросы</h3>
+                {userSurveys.slice(0, 6).map(s => (
+                  <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>{s.t}</div>
+                    <div style={{ fontSize: 12, color: "var(--mu)" }}>{formatDate(s.dt)} · {s.cm} комментариев</div>
+                  </div>
+                ))}
               </div>
             )}
             

@@ -157,7 +157,8 @@ app.get('/api/surveys', async (req, res) => {
       b: !!r.is_business, r: r.reward, d: r.duration, a: r.address,
       age: r.age_range, ds: r.description, ai: r.author_id,
       an: r.first_name + ' ' + r.last_name, ar: r.author_role,
-      cm: parseInt(r.comment_count)
+      cm: parseInt(r.comment_count),
+      dt: r.created_at.toISOString()
     })));
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
@@ -186,6 +187,7 @@ app.get('/api/surveys/:id', async (req, res) => {
       b: !!row.is_business, r: row.reward, d: row.duration, a: row.address,
       age: row.age_range, ds: row.description, ai: row.author_id,
       an: row.first_name + ' ' + row.last_name, ar: row.author_role,
+      dt: row.created_at.toISOString(),
       cm: commentsResult.rows.map(c => ({ 
         id: c.id, 
         au: c.first_name + ' ' + c.last_name, 
@@ -329,6 +331,30 @@ app.get('/api/profile/comments', auth, async (req, res) => {
       surveyTitle: r.survey_title,
       text: r.text,
       date: r.created_at.toISOString().split('T')[0]
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Get user surveys
+app.get('/api/profile/surveys', auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT s.*, 
+        (SELECT COUNT(*) FROM comments WHERE survey_id = s.id) as comment_count
+       FROM surveys s 
+       WHERE s.author_id = $1 
+       ORDER BY s.created_at DESC`,
+      [req.user.id]
+    );
+    
+    res.json(result.rows.map(r => ({
+      id: r.id, t: r.title, f: r.format, g: r.gender, c: r.city,
+      b: !!r.is_business, r: r.reward, d: r.duration, a: r.address,
+      age: r.age_range, ds: r.description, ai: r.author_id,
+      cm: parseInt(r.comment_count),
+      dt: r.created_at.toISOString()
     })));
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
