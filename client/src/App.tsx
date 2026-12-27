@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield, Eye, EyeOff } from "lucide-react";
 
-const API = process.env.REACT_APP_API_URL || "https://server-mu-beige-28.vercel.app";
+const API = process.env.REACT_APP_API_URL || "https://oprosv7-api.vercel.app";
 
 const FL: any = { online: "Онлайн", offline: "Офлайн", halltest: "Холл-тест", survey: "Опрос-анкета" };
 const CL: any = { moscow: "Москва", spb: "Питер", other: "Другие города" };
