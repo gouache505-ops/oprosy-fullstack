@@ -57,12 +57,21 @@ export default function App() {
       .catch(console.error);
   }, [f]);
 
+  // Open survey from URL on load (?survey=ID)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sid = params.get("survey");
+    if (sid) setSl(parseInt(sid, 10));
+  }, []);
+
   // Fetch full survey when selected
   useEffect(() => {
     if (!sl) return;
     fetch(`${API}/api/surveys/${sl}`)
       .then(r => r.json())
-      .then(data => setSv(prev => prev.map(s => s.id === sl ? data : s)))
+      .then(data => {
+        if (data && data.id) setSv(prev => prev.map(s => s.id === sl ? data : s));
+      })
       .catch(console.error);
   }, [sl]);
 
@@ -127,7 +136,7 @@ export default function App() {
     const res = await fetch(`${API}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(lf)
+      body: JSON.stringify({ email: lf.em, password: lf.pw })
     });
     const data = await res.json();
     if (data.token) {
@@ -164,7 +173,7 @@ export default function App() {
     }
   };
 
-  const OT = (s: any) => T("Опрос «" + s.t + "» открыт в новой вкладке");
+  const OT = (s: any) => window.open(`${window.location.origin}/?survey=${s.id}`, "_blank");
   const FG = () => { if (!fe) { T("Введите email"); return; } T("Письмо отправлено на " + fe); setM("login"); };
   const TF = (k: string, v: string) => setF(p => {
     const cur = p[k as keyof typeof p];
@@ -272,7 +281,10 @@ export default function App() {
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+    if (isNaN(date.getTime())) return "";
+    const d = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+    const t = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    return `${d}, ${t}`;
   };
 
   return (
@@ -316,7 +328,7 @@ export default function App() {
             </div>
           </div>
           <div className="hero-image">
-            <img src="/hero-illustration.svg" alt="Опросы для всей семьи" />
+            <img src="/hero-illustration.png" alt="Опросы для всей семьи" />
           </div>
         </div>
       </section>
