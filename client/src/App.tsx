@@ -371,10 +371,9 @@ export default function App() {
               </div>
               {s.a && <div className="sa"><MapPin size={11} /> {s.a}</div>}
               <div className="scf">
-                <div className="sau"><User size={11} /> {s.an}{s.ar === "recruiter" && <span className="ubr" style={{ fontSize: 8, padding: "1px 5px" }}>Р</span>}</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--mu)" }}>
-                  {s.dt && <span style={{ display: "flex", alignItems: "center", gap: 3 }}><Calendar size={11} /> {formatDate(s.dt)}</span>}
-                  <span style={{ display: "flex", alignItems: "center", gap: 3 }}><MessageCircle size={11} /> {s.cm}</span>
+                <div className="sau"><User size={11} /> {s.an}{s.ar === "recruiter" && <span className="ubr" style={{ fontSize: 8, padding: "1px 5px" }}>Р</span>}{s.dt && <span className="sdate"><Calendar size={11} /> {formatDate(s.dt)}</span>}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 11, color: "var(--mu)" }}>
+                  <MessageCircle size={11} /> {Array.isArray(s.cm) ? s.cm.length : s.cm}
                 </div>
               </div>
             </div>
@@ -395,10 +394,9 @@ export default function App() {
             <div className="dig">
               <div className="dii"><Clock size={18} /><div><div className="dil">Длительность</div><div className="div">{S.d}</div></div></div>
               <div className="dii"><Calendar size={18} /><div><div className="dil">Возраст</div><div className="div">{S.age}</div></div></div>
-              {S.dt && <div className="dii"><Calendar size={18} /><div><div className="dil">Опубликован</div><div className="div">{formatDate(S.dt)}</div></div></div>}
               {S.a && <div className="dii"><MapPin size={18} /><div><div className="dil">Адрес / Метро</div><div className="div">{S.a}</div></div></div>}
             </div>
-            <div className="dau"><div className="pa" style={{ width: 36, height: 36, margin: 0 }}><User size={18} /></div><div className="dai"><div className="dan">{S.an}</div><div className="dar">{S.ar === "recruiter" ? "Рекрутер" : "Респондент"}</div></div></div>
+            <div className="dau"><div className="pa" style={{ width: 36, height: 36, margin: 0 }}><User size={18} /></div><div className="dai"><div className="dan">{S.an}</div><div className="dar">{S.ar === "recruiter" ? "Рекрутер" : "Респондент"}{S.dt && <span className="sdate"><Calendar size={11} /> Опубликовано {formatDate(S.dt)}</span>}</div></div></div>
             <div className="da">
               <button className="btn bs" onClick={() => OT(S)}><ExternalLink size={15} /> Открыть в новой вкладке</button>
               <button className="btn bs" onClick={() => setM("share")}><Share2 size={15} /> Поделиться</button>
