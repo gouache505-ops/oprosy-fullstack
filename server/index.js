@@ -191,8 +191,9 @@ app.get('/api/surveys/:id', async (req, res) => {
       cm: commentsResult.rows.map(c => ({ 
         id: c.id, 
         au: c.first_name + ' ' + c.last_name, 
+        ui: c.user_id,
         tx: c.text, 
-        dt: c.created_at.toISOString().split('T')[0] 
+        dt: c.created_at.toISOString() 
       }))
     });
   } catch (err) {
@@ -271,7 +272,7 @@ app.post('/api/surveys/:id/comments', auth, async (req, res) => {
       id: result.rows[0].id, 
       au: user.first_name + ' ' + user.last_name, 
       tx: text.trim(), 
-      dt: new Date().toISOString().split('T')[0] 
+      dt: new Date().toISOString() 
     });
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
@@ -330,7 +331,7 @@ app.get('/api/profile/comments', auth, async (req, res) => {
       surveyId: r.survey_id,
       surveyTitle: r.survey_title,
       text: r.text,
-      date: r.created_at.toISOString().split('T')[0]
+      date: r.created_at.toISOString()
     })));
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });

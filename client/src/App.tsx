@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield } from "lucide-react";
+import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield, Eye, EyeOff } from "lucide-react";
 
 const API = process.env.REACT_APP_API_URL || "https://server-mu-beige-28.vercel.app";
 
@@ -38,6 +38,8 @@ export default function App() {
   const [reportForm, setReportForm] = useState({ targetType: "", targetId: 0, subject: "", message: "", image: null as File | null });
   const [adminData, setAdminData] = useState<any>(null);
   const [adminTab, setAdminTab] = useState("reports");
+  const [showPw, setShowPw] = useState(false);
+  const [showRegPw, setShowRegPw] = useState(false);
 
   const S = sv.find(s => s.id === sl);
   const IR = cu?.ro === "recruiter";
@@ -233,7 +235,11 @@ export default function App() {
       body: JSON.stringify({ text: editingComment.text })
     });
     setEditingComment(null);
-    loadProfile();
+    if (token) loadProfile();
+    if (sl) {
+      const data = await fetch(`${API}/api/surveys/${sl}`).then(r => r.json());
+      setSv(prev => prev.map(s => s.id === sl ? data : s));
+    }
     T("Комментарий обновлён");
   };
 
@@ -412,7 +418,13 @@ export default function App() {
                   <div key={c.id} className="cm">
                     <div className="cmh">
                       <span className="cma">{c.au}</span>
-                      <span className="cmd">{c.dt}</span>
+                      <span className="cmd">{formatDate(c.dt)}</span>
+                      {cu && c.ui === cu.id && (
+                        <>
+                          <button className="ib" onClick={() => setEditingComment({ id: c.id, text: c.tx })}><Edit3 size={12} /></button>
+                          <button className="ib dg" onClick={async () => { await fetch(`${API}/api/comments/${c.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }); T("Комментарий удалён"); const data = await fetch(`${API}/api/surveys/${sl}`).then(r => r.json()); setSv(prev => prev.map(s => s.id === sl ? data : s)); }}><Trash2 size={12} /></button>
+                        </>
+                      )}
                       <button className="ib" onClick={() => openReport('comment', c.id)}><AlertTriangle size={12} /></button>
                     </div>
                     <div className="cmt">{c.tx}</div>
@@ -458,7 +470,7 @@ export default function App() {
         </div></div>
         <div className="fr"><div className="fg2"><label className="fl">Имя *</label><input className="fi" value={rf.fn} onChange={e => setRf(p => ({ ...p, fn: e.target.value }))} /></div><div className="fg2"><label className="fl">Фамилия *</label><input className="fi" value={rf.ln} onChange={e => setRf(p => ({ ...p, ln: e.target.value }))} /></div></div>
         <div className="fg2"><label className="fl">Почта *</label><input className="fi" type="email" value={rf.em} onChange={e => setRf(p => ({ ...p, em: e.target.value }))} /></div>
-        <div className="fg2"><label className="fl">Пароль *</label><input className="fi" type="password" value={rf.pw} onChange={e => setRf(p => ({ ...p, pw: e.target.value }))} /></div>
+        <div className="fg2"><label className="fl">Пароль *</label><div style={{ position: "relative" }}><input className="fi" type={showRegPw ? "text" : "password"} value={rf.pw} onChange={e => setRf(p => ({ ...p, pw: e.target.value }))} style={{ paddingRight: 38 }} /><button type="button" onClick={() => setShowRegPw(p => !p)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "var(--mu)", display: "flex", padding: 0 }}>{showRegPw ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></div>
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 11, color: "var(--mu)", marginBottom: 14, cursor: "pointer", lineHeight: 1.4 }}>
           <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} style={{ marginTop: 2, flexShrink: 0 }} />
           <span>Я даю согласие на обработку моих персональных данных в соответствии с <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="lnk" style={{ textDecoration: "underline" }} onClick={e => e.stopPropagation()}>Политикой обработки персональных данных</a>.</span>
@@ -470,7 +482,7 @@ export default function App() {
       {m === "login" && <div className="mo" onClick={() => setM(null)}><div className="md" onClick={e => e.stopPropagation()}>
         <div className="mh"><div className="mt">Вход</div><button className="mc" onClick={() => setM(null)}><X size={18} /></button></div>
         <div className="fg2"><label className="fl">Почта</label><input className="fi" type="email" value={lf.em} onChange={e => setLf(p => ({ ...p, em: e.target.value }))} /></div>
-        <div className="fg2"><label className="fl">Пароль</label><input className="fi" type="password" value={lf.pw} onChange={e => setLf(p => ({ ...p, pw: e.target.value }))} /></div>
+        <div className="fg2"><label className="fl">Пароль</label><div style={{ position: "relative" }}><input className="fi" type={showPw ? "text" : "password"} value={lf.pw} onChange={e => setLf(p => ({ ...p, pw: e.target.value }))} style={{ paddingRight: 38 }} /><button type="button" onClick={() => setShowPw(p => !p)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "var(--mu)", display: "flex", padding: 0 }}>{showPw ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></div>
         <button className="btn bp bl" onClick={LG}><Lock size={15} /> Войти</button>
         <div className="af"><span className="lnk" onClick={() => setM("forgot")}>Забыли пароль?</span></div>
         <div className="af">Нет аккаунта?<span className="lnk" onClick={() => setM("register")}>Регистрация</span></div>
@@ -530,7 +542,7 @@ export default function App() {
             
             {userSurveys.length > 0 && (
               <div style={{ marginTop: 20 }}>
-                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои опросы</h3>
+                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои опросы ({userSurveys.length})</h3>
                 {userSurveys.slice(0, 6).map(s => (
                   <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>
                     <div style={{ fontWeight: 600, marginBottom: 4 }}>{s.t}</div>
@@ -542,10 +554,10 @@ export default function App() {
             
             {userComments.length > 0 && (
               <div style={{ marginTop: 20 }}>
-                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои комментарии</h3>
+                <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои комментарии ({userComments.length})</h3>
                 {userComments.slice(0, 6).map(c => (
                   <div key={c.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
-                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 4 }}>{c.surveyTitle} · {c.date}</div>
+                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 4, cursor: "pointer", textDecoration: "underline" }} onClick={() => { setM(null); SL(c.surveyId); }}>{c.surveyTitle} · {formatDate(c.date)}</div>
                     <div style={{ fontSize: 13, marginBottom: 8 }}>{c.text}</div>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button className="btn bs bsm" onClick={() => setEditingComment(c)}><Edit3 size={12} /> Изменить</button>
