@@ -404,7 +404,7 @@ export default function App() {
               <div className="dii"><Calendar size={18} /><div><div className="dil">Возраст</div><div className="div">{S.age}</div></div></div>
               {S.a && <div className="dii"><MapPin size={18} /><div><div className="dil">Адрес / Метро</div><div className="div">{S.a}</div></div></div>}
             </div>
-            <div className="dau"><div className="pa" style={{ width: 36, height: 36, margin: 0 }}><User size={18} /></div><div className="dai"><div className="dan">{S.an}</div><div className="dar">{S.ar === "recruiter" ? "Рекрутер" : "Респондент"}{S.dt && <span className="sdate"><Calendar size={11} /> Опубликовано {formatDate(S.dt)}</span>}</div></div></div>
+            <div className="dau"><div className="pa" style={{ width: 36, height: 36, margin: 0 }}><User size={18} /></div><div className="dai"><div className="dan">{S.an}</div><div className="dar"><span>{S.ar === "recruiter" ? "Рекрутер" : "Респондент"}</span>{S.dt && <span className="sdate"><Calendar size={11} /> Опубликовано {formatDate(S.dt)}</span>}</div></div></div>
             <div className="da">
               <button className="btn bs" onClick={() => OT(S)}><ExternalLink size={15} /> Открыть в новой вкладке</button>
               <button className="btn bs" onClick={() => setM("share")}><Share2 size={15} /> Поделиться</button>
