@@ -264,6 +264,16 @@ app.post('/api/surveys/:id/comments', auth, async (req, res) => {
   try {
     const { text, replyTo } = req.body;
     if (!text || !text.trim()) return res.status(400).json({ error: 'Введите текст' });
+    if (text.trim().length > 2000) return res.status(400).json({ error: 'Слишком длинный комментарий (макс. 2000 символов)' });
+    
+    // Anti-spam: max 5 comments per minute per user
+    const recent = await pool.query(
+      `SELECT COUNT(*) as count FROM comments WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 minute'`,
+      [req.user.id]
+    );
+    if (parseInt(recent.rows[0].count) >= 5) {
+      return res.status(429).json({ error: 'Слишком часто. Подождите минуту перед следующим комментарием.' });
+    }
     
     const result = await pool.query(
       'INSERT INTO comments (survey_id, user_id, text, reply_to) VALUES ($1, $2, $3, $4) RETURNING id',
@@ -272,6 +282,34 @@ app.post('/api/surveys/:id/comments', auth, async (req, res) => {
     
     const userResult = await pool.query('SELECT first_name, last_name FROM users WHERE id = $1', [req.user.id]);
     const user = userResult.rows[0];
+    
+    // Notify survey author and replied-to user (if not themselves)
+    const surveyRes = await pool.query('SELECT author_id, title FROM surveys WHERE id = $1', [req.params.id]);
+    if (surveyRes.rows.length > 0) {
+      const authorId = surveyRes.rows[0].author_id;
+      const surveyTitle = surveyRes.rows[0].title;
+      const commenterName = user.first_name + ' ' + user.last_name;
+      
+      const notifyUsers = new Set([authorId]);
+      if (replyTo) {
+        const origComment = await pool.query('SELECT user_id FROM comments WHERE id = $1', [replyTo]);
+        if (origComment.rows.length > 0) notifyUsers.add(origComment.rows[0].user_id);
+      }
+      
+      for (const uid of notifyUsers) {
+        if (uid !== req.user.id) {
+          const msg = replyTo
+            ? `${commenterName} ответил(а) на ваш комментарий в опросе «${surveyTitle}»`
+            : (uid === authorId
+              ? `${commenterName} прокомментировал(а) ваш опрос «${surveyTitle}»`
+              : `${commenterName} ответил(а) на ваш комментарий в опросе «${surveyTitle}»`);
+          await pool.query(
+            'INSERT INTO notifications (user_id, survey_id, comment_id, text) VALUES ($1, $2, $3, $4)',
+            [uid, req.params.id, result.rows[0].id, msg]
+          );
+        }
+      }
+    }
     
     res.json({ 
       id: result.rows[0].id, 
@@ -397,6 +435,110 @@ app.delete('/api/comments/:id', auth, async (req, res) => {
     
     await pool.query('DELETE FROM comments WHERE id = $1', [req.params.id]);
     res.json({ message: 'Комментарий удалён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== FAVORITES ==========
+
+// Get user favorites
+app.get('/api/favorites', auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT s.*, u.first_name, u.last_name, u.role as author_role,
+        (SELECT COUNT(*) FROM comments WHERE survey_id = s.id) as comment_count
+       FROM surveys s 
+       JOIN users u ON s.author_id = u.id 
+       JOIN favorites f ON f.survey_id = s.id 
+       WHERE f.user_id = $1 
+       ORDER BY f.created_at DESC`,
+      [req.user.id]
+    );
+    
+    res.json(result.rows.map(r => ({
+      id: r.id, t: r.title, f: r.format, g: r.gender, c: r.city,
+      b: !!r.is_business, r: r.reward, d: r.duration, a: r.address,
+      age: r.age_range, ds: r.description, ai: r.author_id,
+      an: r.first_name + ' ' + r.last_name, ar: r.author_role,
+      cm: parseInt(r.comment_count),
+      dt: r.created_at.toISOString()
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Toggle favorite
+app.post('/api/favorites/:surveyId', auth, async (req, res) => {
+  try {
+    const surveyId = parseInt(req.params.surveyId, 10);
+    const existing = await pool.query(
+      'SELECT id FROM favorites WHERE user_id = $1 AND survey_id = $2',
+      [req.user.id, surveyId]
+    );
+    
+    if (existing.rows.length > 0) {
+      await pool.query('DELETE FROM favorites WHERE id = $1', [existing.rows[0].id]);
+      res.json({ favorited: false });
+    } else {
+      await pool.query(
+        'INSERT INTO favorites (user_id, survey_id) VALUES ($1, $2)',
+        [req.user.id, surveyId]
+      );
+      res.json({ favorited: true });
+    }
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// ========== NOTIFICATIONS ==========
+
+// Get user notifications
+app.get('/api/notifications', auth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT n.*, s.title as survey_title 
+       FROM notifications n 
+       JOIN surveys s ON n.survey_id = s.id 
+       WHERE n.user_id = $1 
+       ORDER BY n.created_at DESC 
+       LIMIT 50`,
+      [req.user.id]
+    );
+    
+    res.json(result.rows.map(r => ({
+      id: r.id,
+      surveyId: r.survey_id,
+      surveyTitle: r.survey_title,
+      text: r.text,
+      isRead: !!r.is_read,
+      date: r.created_at.toISOString()
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Mark notification as read
+app.put('/api/notifications/:id/read', auth, async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE notifications SET is_read = 1 WHERE id = $1 AND user_id = $2',
+      [req.params.id, req.user.id]
+    );
+    res.json({ message: 'Отметка обновлена' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Mark all notifications as read
+app.put('/api/notifications/read-all', auth, async (req, res) => {
+  try {
+    await pool.query('UPDATE notifications SET is_read = 1 WHERE user_id = $1', [req.user.id]);
+    res.json({ message: 'Все уведомления прочитаны' });
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
   }

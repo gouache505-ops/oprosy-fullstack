@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield, Eye, EyeOff } from "lucide-react";
+import { Users, User, MapPin, Clock, Coins, Plus, Edit3, Trash2, Share2, ExternalLink, LogOut, Globe, MessageCircle, X, Mail, Lock, Briefcase, CheckCircle, Copy, Send, Search, Calendar, RotateCcw, ClipboardList, AlertTriangle, Image, Settings, Shield, Eye, EyeOff, Heart, Bell, Menu } from "lucide-react";
 
 const API = process.env.REACT_APP_API_URL || "https://oprosv7-api.vercel.app";
 
@@ -41,6 +41,12 @@ export default function App() {
   const [showPw, setShowPw] = useState(false);
   const [showRegPw, setShowRegPw] = useState(false);
   const [replyTo, setReplyTo] = useState<{ id: number; au: string } | null>(null);
+  const [favorites, setFavorites] = useState<Set<number>>(new Set());
+  const [favSurveys, setFavSurveys] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [mobileFilters, setMobileFilters] = useState(false);
 
   const S = sv.find(s => s.id === sl);
   const IR = cu?.ro === "recruiter";
@@ -49,6 +55,7 @@ export default function App() {
 
   // Fetch surveys
   useEffect(() => {
+    setLoading(true);
     const params = new URLSearchParams();
     if (f.f.length) params.set("format", f.f.join(","));
     if (f.g.length) params.set("gender", f.g[0]);
@@ -57,7 +64,8 @@ export default function App() {
     fetch(`${API}/api/surveys?${params}`)
       .then(r => r.json())
       .then(setSv)
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setLoading(false));
   }, [f]);
 
   // Open survey from URL on load (?survey=ID)
@@ -66,6 +74,24 @@ export default function App() {
     const sid = params.get("survey");
     if (sid) setSl(parseInt(sid, 10));
   }, []);
+
+  // Fetch favorites and notifications when logged in
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API}/api/favorites`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data)) {
+          setFavSurveys(data);
+          setFavorites(new Set(data.map((s: any) => s.id)));
+        }
+      })
+      .catch(console.error);
+    fetch(`${API}/api/notifications`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setNotifications(data); })
+      .catch(console.error);
+  }, [token]);
 
   // Fetch full survey when selected
   useEffect(() => {
@@ -158,6 +184,9 @@ export default function App() {
     setC(null); setToken(null); setM(null);
     localStorage.removeItem("user");
     localStorage.removeItem("token");
+    setFavorites(new Set());
+    setFavSurveys([]);
+    setNotifications([]);
     T("Вы вышли");
   };
 
@@ -295,6 +324,39 @@ export default function App() {
     return `${d}, ${t}`;
   };
 
+  const toggleFavorite = async (surveyId: number) => {
+    if (!token) { T("Войдите, чтобы сохранять опросы"); setM("login"); return; }
+    const res = await fetch(`${API}/api/favorites/${surveyId}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setFavorites(prev => {
+        const next = new Set(prev);
+        if (data.favorited) next.add(surveyId); else next.delete(surveyId);
+        return next;
+      });
+      T(data.favorited ? "Добавлено в избранное" : "Удалено из избранного");
+    }
+  };
+
+  const markNotifRead = async (id: number) => {
+    await fetch(`${API}/api/notifications/${id}/read`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+  };
+
+  const markAllRead = async () => {
+    await fetch(`${API}/api/notifications/read-all`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+  };
+
   return (
     <div className="app">
       <header className="hd">
@@ -310,6 +372,32 @@ export default function App() {
           <span>Опросы для всей семьи</span>
         </div>
         <div className="ha">
+          {cu && (
+            <div style={{ position: "relative" }}>
+              <button className="ib" style={{ position: "relative" }} onClick={() => setShowNotifs(p => !p)}>
+                <Bell size={17} />
+                {notifications.filter(n => !n.isRead).length > 0 && (
+                  <span className="nb">{notifications.filter(n => !n.isRead).length}</span>
+                )}
+              </button>
+              {showNotifs && (
+                <div className="nd">
+                  <div className="ndh">
+                    <span>Уведомления</span>
+                    {notifications.some(n => !n.isRead) && <button className="lnk" style={{ fontSize: 11 }} onClick={markAllRead}>Прочитать все</button>}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <div className="nde">Пока нет уведомлений</div>
+                  ) : notifications.slice(0, 15).map(n => (
+                    <div key={n.id} className={`ndi ${n.isRead ? "" : "unread"}`} onClick={() => { markNotifRead(n.id); setShowNotifs(false); SL(n.surveyId); }}>
+                      <div className="ndt">{n.text}</div>
+                      <div className="ndd">{formatDate(n.date)}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {cu ? (
             <div className="ub" onClick={() => { setM("profile"); loadProfile(); }}>
               <User size={15} /><span className="ubn">{cu.fn} {cu.ln}</span>
@@ -342,7 +430,8 @@ export default function App() {
       </section>
 
       <div id="ms" className="ms-wrap">
-      <div className="fb">
+      <button className="mburger" onClick={() => setMobileFilters(p => !p)}><Menu size={18} /> Фильтры</button>
+      <div className={`fb ${mobileFilters ? "open" : ""}`}>
         <button className={`fc ${f.f.length === 0 ? "on" : ""}`} onClick={() => setF(p => ({ ...p, f: [] }))}>Все</button>
         <button className={`fc ${f.f.includes("online") ? "on" : ""}`} onClick={() => TF("f", "online")}>Онлайн</button>
         <button className={`fc ${f.f.includes("offline") ? "on" : ""}`} onClick={() => TF("f", "offline")}>Офлайн</button>
@@ -364,9 +453,20 @@ export default function App() {
       <div className="cb"><button className="cbtn" onClick={() => { if (!cu) { T("Войдите"); setM("login"); return; } if (!IR) { T("Только рекрутеры"); return; } setEd(null); setCf({ t: "", f: "online", g: "all", c: "other", b: false, r: "", d: "", a: "", age: "", ds: "" }); setM("create"); }}><Plus size={15} /> Создать опрос</button></div>
       <div className="ml">
         <div className="sl">
-          {sv.length === 0 ? <div className="es"><Search size={40} /><p>Загрузка...</p></div> : sv.slice(0, visibleCount).map(s => (
+          {loading ? (
+            <div className="skl">
+              {[1, 2, 3, 4].map(i => (
+                <div key={i} className="skc">
+                  <div className="skl-line w70"></div>
+                  <div className="skl-line w40"></div>
+                  <div className="skl-line w90"></div>
+                </div>
+              ))}
+            </div>
+          ) : sv.length === 0 ? <div className="es"><Search size={40} /><p>Опросы не найдены</p></div> : sv.slice(0, visibleCount).map(s => (
             <div key={s.id} className={`sc ${rd.has(s.id) ? "rd" : ""} ${sl === s.id ? "sel" : ""}`} onClick={() => SL(s.id)}>
               <div className="sch"><div className="st">{s.t}</div><div className="sca">
+                <button className={`ib ${favorites.has(s.id) ? "fav" : ""}`} onClick={e => { e.stopPropagation(); toggleFavorite(s.id); }}><Heart size={13} fill={favorites.has(s.id) ? "currentColor" : "none"} /></button>
                 <button className="ib" onClick={e => { e.stopPropagation(); OT(s); }}><ExternalLink size={13} /></button>
                 <button className="ib" onClick={e => { e.stopPropagation(); setSl(s.id); setM("share"); }}><Share2 size={13} /></button>
                 <button className="ib" onClick={e => { e.stopPropagation(); openReport('survey', s.id); }}><AlertTriangle size={13} /></button>
@@ -547,6 +647,19 @@ export default function App() {
               <div className="ps">
                 <div className="pst"><div className="psv">{profileData.surveys}</div><div className="psl">Опросов</div></div>
                 <div className="pst"><div className="psv">{profileData.comments}</div><div className="psl">Комментариев</div></div>
+              </div>
+            )}
+            
+            {favSurveys.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <h3 style={{ fontSize: 14, marginBottom: 12 }}><Heart size={14} style={{ verticalAlign: -2, color: "#E53935" }} /> Избранное ({favSurveys.length})</h3>
+                {favSurveys.slice(0, 6).map(s => (
+                  <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>{s.t}</div>
+                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 8 }}>{formatDate(s.dt)} · {s.cm} комментариев</div>
+                    <button className="btn bd2 bsm" onClick={async () => { await fetch(`${API}/api/favorites/${s.id}`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }); setFavSurveys(p => p.filter(x => x.id !== s.id)); setFavorites(prev => { const n = new Set(prev); n.delete(s.id); return n; }); T("Удалено из избранного"); }}><Trash2 size={12} /> Убрать из избранного</button>
+                  </div>
+                ))}
               </div>
             )}
             
