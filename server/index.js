@@ -177,8 +177,11 @@ app.get('/api/surveys/:id', async (req, res) => {
     const row = surveyResult.rows[0];
     
     const commentsResult = await pool.query(
-      `SELECT c.*, u.first_name, u.last_name FROM comments c
-       JOIN users u ON c.user_id = u.id WHERE c.survey_id = $1 ORDER BY c.created_at`,
+      `SELECT c.*, u.first_name, u.last_name, ru.first_name as rt_first, ru.last_name as rt_last
+       FROM comments c
+       JOIN users u ON c.user_id = u.id
+       LEFT JOIN users ru ON c.reply_to = ru.id
+       WHERE c.survey_id = $1 ORDER BY c.created_at`,
       [req.params.id]
     );
     
@@ -193,6 +196,8 @@ app.get('/api/surveys/:id', async (req, res) => {
         au: c.first_name + ' ' + c.last_name, 
         ui: c.user_id,
         tx: c.text, 
+        rt: c.reply_to || null,
+        rta: c.rt_first ? c.rt_first + ' ' + c.rt_last : null,
         dt: c.created_at.toISOString() 
       }))
     });
@@ -257,12 +262,12 @@ app.delete('/api/surveys/:id', auth, async (req, res) => {
 
 app.post('/api/surveys/:id/comments', auth, async (req, res) => {
   try {
-    const { text } = req.body;
+    const { text, replyTo } = req.body;
     if (!text || !text.trim()) return res.status(400).json({ error: 'Введите текст' });
     
     const result = await pool.query(
-      'INSERT INTO comments (survey_id, user_id, text) VALUES ($1, $2, $3) RETURNING id',
-      [req.params.id, req.user.id, text.trim()]
+      'INSERT INTO comments (survey_id, user_id, text, reply_to) VALUES ($1, $2, $3, $4) RETURNING id',
+      [req.params.id, req.user.id, text.trim(), replyTo || null]
     );
     
     const userResult = await pool.query('SELECT first_name, last_name FROM users WHERE id = $1', [req.user.id]);
@@ -271,7 +276,9 @@ app.post('/api/surveys/:id/comments', auth, async (req, res) => {
     res.json({ 
       id: result.rows[0].id, 
       au: user.first_name + ' ' + user.last_name, 
+      ui: req.user.id,
       tx: text.trim(), 
+      rt: replyTo || null,
       dt: new Date().toISOString() 
     });
   } catch (err) {

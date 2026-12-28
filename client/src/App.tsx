@@ -40,6 +40,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState("reports");
   const [showPw, setShowPw] = useState(false);
   const [showRegPw, setShowRegPw] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ id: number; au: string } | null>(null);
 
   const S = sv.find(s => s.id === sl);
   const IR = cu?.ro === "recruiter";
@@ -165,11 +166,12 @@ export default function App() {
     const res = await fetch(`${API}/api/surveys/${sl}/comments`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ text: ct })
+      body: JSON.stringify({ text: ct, replyTo: replyTo?.id || null })
     });
     if (res.ok) {
       setCt("");
-      T("Комментарий добавлен");
+      setReplyTo(null);
+      T(replyTo ? "Ответ отправлен" : "Комментарий добавлен");
       const data = await fetch(`${API}/api/surveys/${sl}`).then(r => r.json());
       setSv(prev => prev.map(s => s.id === sl ? data : s));
     }
@@ -415,7 +417,7 @@ export default function App() {
                 <p style={{ color: "var(--mu)", fontSize: 13, marginBottom: 12 }}>Пока нет комментариев.</p>
               ) : (
                 S.cm.map((c: any) => (
-                  <div key={c.id} className="cm">
+                  <div key={c.id} className={`cm ${c.rt ? "cm-reply" : ""}`}>
                     <div className="cmh">
                       <span className="cma">{c.au}</span>
                       <span className="cmd">{formatDate(c.dt)}</span>
@@ -427,11 +429,19 @@ export default function App() {
                       )}
                       <button className="ib" onClick={() => openReport('comment', c.id)}><AlertTriangle size={12} /></button>
                     </div>
+                    {c.rta && <div className="cmrto">↩ ответ <b>{c.rta}</b></div>}
                     <div className="cmt">{c.tx}</div>
+                    {cu && <button className="cmra" onClick={() => { setReplyTo({ id: c.id, au: c.au }); setCt(""); }}>Ответить</button>}
                   </div>
                 ))
               )}
-              <div className="ci"><textarea placeholder="Написать..." value={ct} onChange={e => setCt(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); AC(); } }} /><button className="btn bp" onClick={AC}><Send size={15} /></button></div>
+              {replyTo && (
+                <div className="cmrp">
+                  <span>Ответ: <b>{replyTo.au}</b></span>
+                  <button className="ib" onClick={() => setReplyTo(null)}><X size={12} /></button>
+                </div>
+              )}
+              <div className="ci"><textarea placeholder={replyTo ? `Ответить ${replyTo.au}...` : "Написать..."} value={ct} onChange={e => setCt(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); AC(); } }} /><button className="btn bp" onClick={AC}><Send size={15} /></button></div>
             </div>
           </>) : <div className="sde"><MessageCircle size={40} /><p>Выберите опрос слева</p></div>}
         </div>
@@ -544,9 +554,13 @@ export default function App() {
               <div style={{ marginTop: 20 }}>
                 <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои опросы ({userSurveys.length})</h3>
                 {userSurveys.slice(0, 6).map(s => (
-                  <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>{s.t}</div>
-                    <div style={{ fontSize: 12, color: "var(--mu)" }}>{formatDate(s.dt)} · {s.cm} комментариев</div>
+                  <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>{s.t}</div>
+                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 8 }}>{formatDate(s.dt)} · {s.cm} комментариев</div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button className="btn bs bsm" onClick={() => { setM(null); ES(s); }}><Edit3 size={12} /> Изменить</button>
+                      <button className="btn bd2 bsm" onClick={async () => { await fetch(`${API}/api/surveys/${s.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }); setUserSurveys(p => p.filter(x => x.id !== s.id)); setSv(p => p.filter(x => x.id !== s.id)); T("Опрос удалён"); }}><Trash2 size={12} /> Удалить</button>
+                    </div>
                   </div>
                 ))}
               </div>

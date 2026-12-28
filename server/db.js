@@ -47,8 +47,12 @@ async function initDB() {
       survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id),
       text TEXT NOT NULL,
+      reply_to INTEGER,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
+
+    // Add reply_to column if table already exists
+    await client.query(`ALTER TABLE comments ADD COLUMN IF NOT EXISTS reply_to INTEGER`);
 
     // Reports table
     await client.query(`CREATE TABLE IF NOT EXISTS reports (
