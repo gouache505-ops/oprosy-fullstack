@@ -361,14 +361,7 @@ export default function App() {
     <div className="app">
       <header className="hd">
         <div className="hl">
-          <svg width="28" height="28" viewBox="0 0 512 512" style={{ borderRadius: 6 }}>
-            <rect width="512" height="512" rx="110" fill="#2E7D4F"/>
-            <g transform="translate(256,240)">
-              <path d="M-120,-60 C-120,-110 -70,-140 0,-140 C70,-140 120,-110 120,-60 C120,-10 70,20 30,30 L0,70 L-15,25 C-70,15 -120,-10 -120,-60 Z" fill="none" stroke="#fff" strokeWidth="28" strokeLinecap="round" strokeLinejoin="round"/>
-              <path d="M0,-75 C-25,-95 -55,-80 -55,-50 C-55,-25 -25,0 0,20 C25,0 55,-25 55,-50 C55,-80 25,-95 0,-75 Z" fill="none" stroke="#fff" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round"/>
-            </g>
-            <circle cx="390" cy="390" r="38" fill="#F5C842"/>
-          </svg>
+          <img src="/logo.png" alt="Логотип" className="logo" />
           <span>Опросы для всей семьи</span>
         </div>
         <div className="ha">
