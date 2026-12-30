@@ -16,7 +16,7 @@ export default function App() {
   const [sv, setSv] = useState<any[]>([]);
   const [sl, setSl] = useState<number | null>(null);
   const [rd, setRd] = useState<Set<number>>(new Set());
-  const [f, setF] = useState({ f: [] as string[], g: [] as string[], c: [] as string[], b: false });
+  const [f, setF] = useState({ f: [] as string[], g: [] as string[], c: [] as string[], b: false, s: "" });
   const [m, setM] = useState<string | null>(null);
   const [ed, setEd] = useState<any>(null);
   const [tt, setTt] = useState<string | null>(null);
@@ -37,6 +37,8 @@ export default function App() {
   const [editingComment, setEditingComment] = useState<any>(null);
   const [reportForm, setReportForm] = useState({ targetType: "", targetId: 0, subject: "", message: "", image: null as File | null });
   const [adminData, setAdminData] = useState<any>(null);
+  const [adminSurveys, setAdminSurveys] = useState<any[]>([]);
+  const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [adminTab, setAdminTab] = useState("reports");
   const [showPw, setShowPw] = useState(false);
   const [showRegPw, setShowRegPw] = useState(false);
@@ -61,6 +63,7 @@ export default function App() {
     if (f.g.length) params.set("gender", f.g[0]);
     if (f.c.length) params.set("city", f.c.join(","));
     if (f.b) params.set("business", "true");
+    if (f.s) params.set("search", f.s);
     fetch(`${API}/api/surveys?${params}`)
       .then(r => r.json())
       .then(setSv)
@@ -214,8 +217,8 @@ export default function App() {
     const arr = cur as string[];
     return { ...p, [k]: arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v] };
   });
-  const RST = () => { setF({ f: [], g: [], c: [], b: false }); T("Фильтры сброшены"); };
-  const hasFilters = f.f.length > 0 || f.g.length > 0 || f.c.length > 0 || f.b;
+  const RST = () => { setF({ f: [], g: [], c: [], b: false, s: "" }); T("Фильтры сброшены"); };
+  const hasFilters = f.f.length > 0 || f.g.length > 0 || f.c.length > 0 || f.b || f.s;
   const BC = (f: string) => f === "online" ? "bo" : f === "offline" ? "bf" : f === "survey" ? "bs" : "bh";
   const BI = (f: string) => f === "online" ? <Globe size={11} /> : f === "offline" ? <MapPin size={11} /> : f === "survey" ? <ClipboardList size={11} /> : <Users size={11} />;
 
@@ -314,6 +317,12 @@ export default function App() {
       headers: { Authorization: `Bearer ${token}` }
     }).then(r => r.json());
     setAdminData(reports);
+    const surveys = await fetch(`${API}/api/surveys`).then(r => r.json());
+    setAdminSurveys(surveys);
+    const users = await fetch(`${API}/api/admin/users`, {
+      headers: { Authorization: `Bearer ${token}` }
+    }).then(r => r.json());
+    setAdminUsers(users);
   };
 
   const formatDate = (dateStr: string) => {
@@ -360,7 +369,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="hd">
-        <div className="hl">
+        <div className="hl" onClick={() => { setSl(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }} style={{ cursor: "pointer" }}>
           <img src="/logo.png" alt="Логотип" className="logo" />
           <span>Опросы для всей семьи</span>
         </div>
@@ -394,7 +403,7 @@ export default function App() {
           {cu ? (
             <div className="ub" onClick={() => { setM("profile"); loadProfile(); }}>
               <User size={15} /><span className="ubn">{cu.fn} {cu.ln}</span>
-              <span className={`ubr ${cu.ro === "recruiter" ? "" : "resp"}`}>{cu.ro === "recruiter" ? "Рекр." : "Респ."}</span>
+              {isAdmin ? <span className="ubr" style={{ background: "#E53935", color: "#fff" }}>Админ</span> : <span className={`ubr ${cu.ro === "recruiter" ? "" : "resp"}`}>{cu.ro === "recruiter" ? "Рекр." : "Респ."}</span>}
             </div>
           ) : (<><button className="btn bg2 bsm" onClick={() => setM("login")}>Войти</button><button className="btn bp bsm" onClick={() => setM("register")}>Регистрация</button></>)}
         </div>
@@ -441,8 +450,14 @@ export default function App() {
         <button className={`fc ${f.c.includes("other") ? "on" : ""}`} onClick={() => TF("c", "other")}>Другие города</button>
         <span className="fd" />
         <label className="fchk"><input type="checkbox" checked={f.b} onChange={e => setF(p => ({ ...p, b: e.target.checked }))} /><span className="fchkbox" /><Briefcase size={12} /> Бизнес</label>
+        <span className="fd" />
+        <div className="fsearch">
+          <Search size={14} />
+          <input type="text" placeholder="Поиск по названию..." value={f.s} onChange={e => setF(p => ({ ...p, s: e.target.value }))} />
+        </div>
         {hasFilters && <button className="frst" onClick={RST}><RotateCcw size={12} /> Сбросить</button>}
       </div>
+      <div className="fhint">Можно выбрать несколько условий сразу — покажем подходящие приглашения.</div>
       <div className="cb"><button className="cbtn" onClick={() => { if (!cu) { T("Войдите"); setM("login"); return; } if (!IR) { T("Только рекрутеры"); return; } setEd(null); setCf({ t: "", f: "online", g: "all", c: "other", b: false, r: "", d: "", a: "", age: "", ds: "" }); setM("create"); }}><Plus size={15} /> Создать опрос</button></div>
       <div className="ml">
         <div className="sl">
@@ -457,7 +472,7 @@ export default function App() {
               ))}
             </div>
           ) : sv.length === 0 ? <div className="es"><Search size={40} /><p>Опросы не найдены</p></div> : sv.slice(0, visibleCount).map(s => (
-            <div key={s.id} className={`sc ${rd.has(s.id) ? "rd" : ""} ${sl === s.id ? "sel" : ""}`} onClick={() => SL(s.id)}>
+            <div key={s.id} className={`sc ${rd.has(s.id) ? "rd" : ""} ${sl === s.id ? "sel" : ""} ${s.p ? "pinned" : ""}`} onClick={() => SL(s.id)}>
               <div className="sch"><div className="st">{s.t}</div><div className="sca">
                 <button className={`ib ${favorites.has(s.id) ? "fav" : ""}`} onClick={e => { e.stopPropagation(); toggleFavorite(s.id); }}><Heart size={13} fill={favorites.has(s.id) ? "currentColor" : "none"} /></button>
                 <button className="ib" onClick={e => { e.stopPropagation(); OT(s); }}><ExternalLink size={13} /></button>
@@ -643,19 +658,6 @@ export default function App() {
               </div>
             )}
             
-            {favSurveys.length > 0 && (
-              <div style={{ marginTop: 20 }}>
-                <h3 style={{ fontSize: 14, marginBottom: 12 }}><Heart size={14} style={{ verticalAlign: -2, color: "#E53935" }} /> Избранное ({favSurveys.length})</h3>
-                {favSurveys.slice(0, 6).map(s => (
-                  <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
-                    <div style={{ fontWeight: 600, marginBottom: 4, cursor: "pointer" }} onClick={() => { setM(null); SL(s.id); }}>{s.t}</div>
-                    <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 8 }}>{formatDate(s.dt)} · {s.cm} комментариев</div>
-                    <button className="btn bd2 bsm" onClick={async () => { await fetch(`${API}/api/favorites/${s.id}`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }); setFavSurveys(p => p.filter(x => x.id !== s.id)); setFavorites(prev => { const n = new Set(prev); n.delete(s.id); return n; }); T("Удалено из избранного"); }}><Trash2 size={12} /> Убрать из избранного</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            
             {userSurveys.length > 0 && (
               <div style={{ marginTop: 20 }}>
                 <h3 style={{ fontSize: 14, marginBottom: 12 }}>Мои опросы ({userSurveys.length})</h3>
@@ -695,6 +697,7 @@ export default function App() {
             )}
             
             <button className="btn bd2 bl" style={{ marginTop: 12 }} onClick={LO}><LogOut size={15} /> Выйти</button>
+            <button className="btn bd2 bl" style={{ marginTop: 8, fontSize: 11 }} onClick={async () => { if (confirm("Удалить профиль? Все ваши данные будут удалены безвозвратно.")) { await fetch(`${API}/api/profile`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }); LO(); T("Профиль удалён"); } }}>Удалить профиль</button>
           </>
         ) : (
           <>
@@ -736,6 +739,7 @@ export default function App() {
         <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
           <button className={`btn ${adminTab === "reports" ? "bp" : "bg2"}`} onClick={() => setAdminTab("reports")}>Жалобы</button>
           <button className={`btn ${adminTab === "surveys" ? "bp" : "bg2"}`} onClick={() => setAdminTab("surveys")}>Опросы</button>
+          <button className={`btn ${adminTab === "users" ? "bp" : "bg2"}`} onClick={() => setAdminTab("users")}>Пользователи</button>
         </div>
         
         {adminTab === "reports" && adminData && (
@@ -746,6 +750,35 @@ export default function App() {
                 <div style={{ fontWeight: 600, marginBottom: 4 }}>{r.subject}</div>
                 <div style={{ fontSize: 13, marginBottom: 8 }}>{r.message}</div>
                 <span className={`prb ${r.status === "pending" ? "rr" : "rec"}`}>{r.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        
+        {adminTab === "surveys" && (
+          <div>
+            {adminSurveys.length === 0 ? <p style={{ color: "var(--mu)" }}>Нет опросов</p> : adminSurveys.slice(0, 20).map((s: any) => (
+              <div key={s.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{s.t}</div>
+                <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 8 }}>{s.an} · {formatDate(s.dt)}</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn bs bsm" onClick={async () => { await fetch(`${API}/api/admin/surveys/${s.id}/pin`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ pinned: !s.p }) }); loadAdmin(); T(s.p ? "Опрос откреплён" : "Опрос закреплён"); }}>{s.p ? "Открепить" : "Закрепить"}</button>
+                  <button className="btn bd2 bsm" onClick={async () => { if (confirm("Удалить опрос?")) { await fetch(`${API}/api/admin/surveys/${s.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }); loadAdmin(); T("Опрос удалён"); } }}><Trash2 size={12} /> Удалить</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        
+        {adminTab === "users" && (
+          <div>
+            {adminUsers.length === 0 ? <p style={{ color: "var(--mu)" }}>Нет пользователей</p> : adminUsers.map((u: any) => (
+              <div key={u.id} style={{ padding: 12, background: "var(--pl2)", borderRadius: 8, marginBottom: 8 }}>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{u.firstName} {u.lastName}</div>
+                <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 8 }}>{u.email} · {u.role}</div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className={`btn ${u.isBlocked ? "bp" : "bd2"} bsm`} onClick={async () => { await fetch(`${API}/api/admin/users/${u.id}/block`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ blocked: !u.isBlocked }) }); loadAdmin(); T(u.isBlocked ? "Пользователь разблокирован" : "Пользователь заблокирован"); }}>{u.isBlocked ? "Разблокировать" : "Заблокировать"}</button>
+                </div>
               </div>
             ))}
           </div>

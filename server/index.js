@@ -58,6 +58,7 @@ app.post('/api/auth/login', async (req, res) => {
     const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
     if (result.rows.length === 0) return res.status(400).json({ error: 'Неверный email или пароль' });
     const user = result.rows[0];
+    if (user.is_blocked) return res.status(403).json({ error: 'Ваш аккаунт заблокирован' });
     if (!bcrypt.compareSync(password, user.password)) {
       return res.status(400).json({ error: 'Неверный email или пароль' });
     }
@@ -127,7 +128,7 @@ app.post('/api/auth/reset', async (req, res) => {
 // Get all surveys (with filters)
 app.get('/api/surveys', async (req, res) => {
   try {
-    const { format, gender, city, business } = req.query;
+    const { format, gender, city, business, search } = req.query;
     let sql = `SELECT s.*, u.first_name, u.last_name, u.role as author_role,
       (SELECT COUNT(*) FROM comments WHERE survey_id = s.id) as comment_count
       FROM surveys s JOIN users u ON s.author_id = u.id WHERE 1=1`;
@@ -136,20 +137,24 @@ app.get('/api/surveys', async (req, res) => {
     
     if (format) {
       const formats = format.split(',');
-      sql += ` AND s.format IN (${formats.map((_, i) => `$${++paramCount}`).join(',')})`;
+      sql += ` AND s.format IN (${formats.map((_, i) => `${++paramCount}`).join(',')})`;
       params.push(...formats);
     }
     if (gender) {
-      sql += ` AND (s.gender = $${++paramCount} OR s.gender = 'all')`;
+      sql += ` AND (s.gender = ${++paramCount} OR s.gender = 'all')`;
       params.push(gender);
     }
     if (city) {
       const cities = city.split(',');
-      sql += ` AND s.city IN (${cities.map((_, i) => `$${++paramCount}`).join(',')})`;
+      sql += ` AND s.city IN (${cities.map((_, i) => `${++paramCount}`).join(',')})`;
       params.push(...cities);
     }
     if (business === 'true') sql += ' AND s.is_business = 1';
-    sql += ' ORDER BY s.created_at DESC';
+    if (search) {
+      sql += ` AND (s.title ILIKE ${++paramCount} OR s.description ILIKE ${paramCount})`;
+      params.push(`%${search}%`);
+    }
+    sql += ' ORDER BY s.is_pinned DESC, s.created_at DESC';
     
     const result = await pool.query(sql, params);
     res.json(result.rows.map(r => ({
@@ -158,6 +163,7 @@ app.get('/api/surveys', async (req, res) => {
       age: r.age_range, ds: r.description, ai: r.author_id,
       an: r.first_name + ' ' + r.last_name, ar: r.author_role,
       cm: parseInt(r.comment_count),
+      p: !!r.is_pinned,
       dt: r.created_at.toISOString()
     })));
   } catch (err) {
@@ -645,6 +651,61 @@ app.delete('/api/admin/surveys/:id', adminAuth, async (req, res) => {
     await pool.query('DELETE FROM comments WHERE survey_id = $1', [req.params.id]);
     await pool.query('DELETE FROM surveys WHERE id = $1', [req.params.id]);
     res.json({ message: 'Опрос удалён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Pin/unpin survey (admin)
+app.put('/api/admin/surveys/:id/pin', adminAuth, async (req, res) => {
+  try {
+    const { pinned } = req.body;
+    await pool.query('UPDATE surveys SET is_pinned = $1 WHERE id = $2', [pinned ? 1 : 0, req.params.id]);
+    res.json({ message: pinned ? 'Опрос закреплён' : 'Опрос откреплён' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Block/unblock user (admin)
+app.put('/api/admin/users/:id/block', adminAuth, async (req, res) => {
+  try {
+    const { blocked } = req.body;
+    await pool.query('UPDATE users SET is_blocked = $1 WHERE id = $2', [blocked ? 1 : 0, req.params.id]);
+    res.json({ message: blocked ? 'Пользователь заблокирован' : 'Пользователь разблокирован' });
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Get all users (admin)
+app.get('/api/admin/users', adminAuth, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT id, first_name, last_name, email, role, is_blocked, created_at FROM users ORDER BY created_at DESC');
+    res.json(result.rows.map(r => ({
+      id: r.id,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      email: r.email,
+      role: r.role,
+      isBlocked: !!r.is_blocked,
+      date: r.created_at.toISOString()
+    })));
+  } catch (err) {
+    res.status(500).json({ error: 'Ошибка сервера' });
+  }
+});
+
+// Delete own profile
+app.delete('/api/profile', auth, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM comments WHERE user_id = $1', [req.user.id]);
+    await pool.query('DELETE FROM favorites WHERE user_id = $1', [req.user.id]);
+    await pool.query('DELETE FROM notifications WHERE user_id = $1', [req.user.id]);
+    await pool.query('DELETE FROM reports WHERE reporter_id = $1', [req.user.id]);
+    await pool.query('DELETE FROM surveys WHERE author_id = $1', [req.user.id]);
+    await pool.query('DELETE FROM users WHERE id = $1', [req.user.id]);
+    res.json({ message: 'Профиль удалён' });
   } catch (err) {
     res.status(500).json({ error: 'Ошибка сервера' });
   }

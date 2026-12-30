@@ -23,6 +23,7 @@ async function initDB() {
     // Add reset columns if table already exists
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token TEXT`);
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP`);
+    await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked INTEGER DEFAULT 0`);
 
     // Surveys table
     await client.query(`CREATE TABLE IF NOT EXISTS surveys (
@@ -53,6 +54,7 @@ async function initDB() {
 
     // Add reply_to column if table already exists
     await client.query(`ALTER TABLE comments ADD COLUMN IF NOT EXISTS reply_to INTEGER`);
+    await client.query(`ALTER TABLE surveys ADD COLUMN IF NOT EXISTS is_pinned INTEGER DEFAULT 0`);
 
     // Reports table
     await client.query(`CREATE TABLE IF NOT EXISTS reports (
